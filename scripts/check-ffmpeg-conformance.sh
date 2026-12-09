@@ -102,7 +102,8 @@ aiff_probe="$($bin -hide_banner -i "$tmp/pcm-s24be.aiff" 2>&1 || true)"
 echo "$aiff_probe" | grep -q "pcm_s24be.*8000 Hz, mono, s32 (24 bit)" || fail "24-bit AIFF output shape is wrong"
 echo "$aiff_probe" | grep -q "artist *: Conformance" || fail "AIFF output lost its ID3 tags"
 run -i "$tmp/pcm-s24be.aiff" -c:a pcm_s24le -f wav "$tmp/pcm-s24le-out.wav"
-$bin -hide_banner -i "$tmp/pcm-s24le-out.wav" 2>&1 | grep -q "pcm_s24le.*8000 Hz, mono, s32 (24 bit)" || fail "24-bit WAV output shape is wrong"
+wav_out_probe="$($bin -hide_banner -i "$tmp/pcm-s24le-out.wav" 2>&1 || true)"
+echo "$wav_out_probe" | grep -q "pcm_s24le.*8000 Hz, mono, s32 (24 bit)" || fail "24-bit WAV output shape is wrong"
 ok "24-bit AIFF (with tags) and 24-bit WAV output"
 # Minimal, synthetic DSD64/DSF silence: fixed 92-byte header followed by one 4096-byte block per
 # stereo channel. This stays redistributable and proves demux + DSD decode + 88.2 kHz/24-bit FLAC
