@@ -24,7 +24,7 @@ enc="$("$bin" -hide_banner -encoders)"
 for banned in libx264 libx265 libopenh264; do
   if echo "$enc" | grep -qw "$banned"; then fail "banned encoder present: $banned"; fi
 done
-for req in libsvtav1 libvpx-vp9 libmp3lame libopus aac flac alac pcm_s16le prores_ks mjpeg gif rawvideo "$@"; do
+for req in libsvtav1 libvpx-vp9 libmp3lame libopus aac flac alac pcm_s16le pcm_s24le pcm_s32le pcm_s16be pcm_s24be pcm_s32be prores_ks mjpeg gif rawvideo "$@"; do
   if ! echo "$enc" | grep -qw "$req"; then fail "required encoder missing: $req"; fi
 done
 ok "encoder set conforms"
@@ -52,7 +52,7 @@ for req in mov matroska mpegts mpeg avi asf aiff wav iff dsf rawvideo aac ac3 ea
   if ! echo "$demux" | grep -qw "$req"; then fail "required demuxer missing: $req"; fi
 done
 mux="$("$bin" -hide_banner -muxers | awk '{print $2}')"
-for req in mp4 matroska webm rawvideo; do
+for req in mp4 matroska webm rawvideo wav aiff; do
   if ! echo "$mux" | grep -qw "$req"; then fail "required muxer missing: $req"; fi
 done
 ok "decoder + demuxer + muxer set conforms"
@@ -95,6 +95,15 @@ run -i "$tmp/pcm-s24le.wav" -c:a flac -compression_level 8 "$tmp/pcm-s24le.flac"
 wav_probe="$($bin -hide_banner -i "$tmp/pcm-s24le.flac" 2>&1 || true)"
 echo "$wav_probe" | grep -q "8000 Hz, mono, s32 (24 bit)" || fail "24-bit WAV→FLAC output shape is wrong"
 ok "24-bit PCM WAV input retains its precision in FLAC"
+# AIFF output + deep WAV output (r23, spec 2026-12-09-aiff-output-and-tags). The same 24-bit
+# fixture goes to AIFF with an ID3 block (artist tag) and to 24-bit WAV; both keep all 24 bits.
+run -i "$tmp/pcm-s24le.wav" -c:a pcm_s24be -metadata artist=Conformance -write_id3v2 1 -id3v2_version 3 -f aiff "$tmp/pcm-s24be.aiff"
+aiff_probe="$($bin -hide_banner -i "$tmp/pcm-s24be.aiff" 2>&1 || true)"
+echo "$aiff_probe" | grep -q "pcm_s24be.*8000 Hz, mono, s32 (24 bit)" || fail "24-bit AIFF output shape is wrong"
+echo "$aiff_probe" | grep -q "artist *: Conformance" || fail "AIFF output lost its ID3 tags"
+run -i "$tmp/pcm-s24be.aiff" -c:a pcm_s24le -f wav "$tmp/pcm-s24le-out.wav"
+$bin -hide_banner -i "$tmp/pcm-s24le-out.wav" 2>&1 | grep -q "pcm_s24le.*8000 Hz, mono, s32 (24 bit)" || fail "24-bit WAV output shape is wrong"
+ok "24-bit AIFF (with tags) and 24-bit WAV output"
 # Minimal, synthetic DSD64/DSF silence: fixed 92-byte header followed by one 4096-byte block per
 # stereo channel. This stays redistributable and proves demux + DSD decode + 88.2 kHz/24-bit FLAC
 # conversion without downloading a media fixture during conformance.
