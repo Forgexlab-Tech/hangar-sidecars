@@ -29,6 +29,31 @@ for req in libsvtav1 libvpx-vp9 libmp3lame libopus aac flac alac pcm_s16le pcm_s
 done
 ok "encoder set conforms"
 
+# 2e. Windows Media Foundation (r24, HAN-435). ffmpeg.exe must open mfplat.dll at run time, never
+# import it: Windows "N" editions ship without Media Foundation, and a static import would stop
+# ffmpeg.exe from starting at all there, breaking every tool. Then a real H.264 encode where the
+# runner has Media Foundation (Windows Server may not): a warning, not a failure, when it can't.
+if echo "$enc" | grep -qw h264_mf; then
+  if command -v objdump >/dev/null 2>&1; then
+    if objdump -p "$bin" | grep -i "DLL Name" | grep -qi "mfplat"; then
+      fail "ffmpeg.exe imports mfplat.dll statically (would not start on Windows N)"
+    fi
+    ok "mfplat.dll is loaded at run time, not imported"
+  else
+    fail "objdump missing: cannot check how mfplat.dll is loaded"
+  fi
+  mf_tmp="$(mktemp -d)"
+  if "$bin" -hide_banner -loglevel error -y -f lavfi -i testsrc=size=1920x1080:rate=30 -t 1 \
+      -pix_fmt yuv420p -c:v h264_mf -rate_control quality -quality 60 "$mf_tmp/mf.mp4"; then
+    "$bin" -hide_banner -i "$mf_tmp/mf.mp4" 2>&1 | grep -q "Video: h264" \
+      || fail "h264_mf wrote something that is not H.264"
+    ok "h264_mf encodes 1080p H.264 on this runner"
+  else
+    echo "⚠ h264_mf could not encode on this runner (no Media Foundation here?); compiled in, untested" >&2
+  fi
+  rm -rf "$mf_tmp"
+fi
+
 # 2b. Filter content — the allowlisted filters the tools depend on (PACKAGES §4.3). Guards against
 # allowlist drift: `atempo` (speed) is NOT auto-included, so a dropped --enable-filter would ship a
 # speed-less binary silently. (transpose/hflip/vflip ARE auto-included, but asserting them is cheap.)

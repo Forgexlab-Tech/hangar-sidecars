@@ -14,7 +14,7 @@ on:
       release_tag:
         description: "Release tag to publish binaries under"
         required: true
-        default: "ffmpeg-7.1.1-r23"
+        default: "ffmpeg-7.1.1-r24"
 
 env:
   # sha256 of ffmpeg-<ffmpeg_version>.tar.xz from ffmpeg.org — update on version bumps
@@ -81,6 +81,12 @@ env:
   # Audio writes AIFF and Metadata rewrites AIFF tags. `pcm_s24le,pcm_s32le` added so WAV output
   # keeps 24/32-bit sources at their depth instead of cutting them to 16-bit. All native LGPL, no
   # external dependency.
+  # Windows only (r24, HAN-435): `--enable-mediafoundation` + encoders `h264_mf,hevc_mf`. Windows
+  # 10/11 ship Microsoft's own H.264 encoder (Media Foundation), licensed with Windows, so a PC with
+  # no working NVIDIA/Intel/AMD encoder still makes H.264 (the app tries it last). FFmpeg opens
+  # mfplat.dll at run time (LoadLibrary), so ffmpeg.exe still starts on Windows "N" editions without
+  # Media Foundation; the conformance gate checks it is not a static import. Links only system
+  # libraries (mfuuid, ole32, strmiids). No OpenH264, no x264: the LGPL posture is unchanged.
   COMMON_FLAGS: >-
     --disable-everything --disable-autodetect
     --disable-gpl --disable-nonfree
@@ -249,8 +255,8 @@ jobs:
           ./configure $COMMON_FLAGS \
             --extra-ldflags="-static" \
             --extra-libs="-Wl,--start-group -lfreetype -lharfbuzz -Wl,--end-group -lstdc++" \
-            --enable-ffnvcodec --enable-nvenc --enable-amf --enable-libvpl \
-            --enable-encoder=h264_nvenc,hevc_nvenc,h264_qsv,hevc_qsv,h264_amf,hevc_amf \
+            --enable-ffnvcodec --enable-nvenc --enable-amf --enable-libvpl --enable-mediafoundation \
+            --enable-encoder=h264_nvenc,hevc_nvenc,h264_qsv,hevc_qsv,h264_amf,hevc_amf,h264_mf,hevc_mf \
             || { tail -50 ffbuild/config.log; exit 1; }
           make -j"$(nproc)"
           strip ffmpeg.exe
@@ -258,7 +264,7 @@ jobs:
         run: |
           scripts/check-ffmpeg-conformance.sh \
             "ffmpeg-${{ inputs.ffmpeg_version }}/ffmpeg.exe" \
-            h264_nvenc hevc_nvenc h264_qsv hevc_qsv h264_amf hevc_amf
+            h264_nvenc hevc_nvenc h264_qsv hevc_qsv h264_amf hevc_amf h264_mf hevc_mf
       - name: Collect binary
         run: |
           mkdir -p out
@@ -289,5 +295,5 @@ jobs:
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "LGPL FFmpeg sidecar binaries" \
-            --notes "Self-built LGPL static FFmpeg ${{ inputs.ffmpeg_version }} (spec docs/specs/ffmpeg-sidecar-build.md; allowlist PACKAGES.md §4.3). No GPL/nonfree components; HW-only H.264/HEVC. Consumed by scripts/fetch-native-libs.sh." \
+            --notes "Self-built LGPL static FFmpeg ${{ inputs.ffmpeg_version }} (spec docs/specs/ffmpeg-sidecar-build.md; allowlist PACKAGES.md §4.3). No GPL/nonfree components; H.264/HEVC only from the OS or GPU (VideoToolbox, NVENC, QSV, AMF, Media Foundation). Consumed by scripts/fetch-native-libs.sh." \
             || gh release upload "${{ inputs.release_tag }}" dist/* --clobber --repo "${{ github.repository }}"
