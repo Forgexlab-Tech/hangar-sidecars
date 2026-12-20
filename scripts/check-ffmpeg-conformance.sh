@@ -45,8 +45,10 @@ if echo "$enc" | grep -qw h264_mf; then
   mf_tmp="$(mktemp -d)"
   if "$bin" -hide_banner -loglevel error -y -f lavfi -i testsrc=size=1920x1080:rate=30 -t 1 \
       -pix_fmt yuv420p -c:v h264_mf -rate_control quality -quality 60 "$mf_tmp/mf.mp4"; then
-    "$bin" -hide_banner -i "$mf_tmp/mf.mp4" 2>&1 | grep -q "Video: h264" \
-      || fail "h264_mf wrote something that is not H.264"
+    # Read back into a variable: `ffmpeg -i` with no output exits non-zero, which pipefail would
+    # count as a failure (the r23 lesson).
+    mf_probe="$("$bin" -hide_banner -i "$mf_tmp/mf.mp4" 2>&1 || true)"
+    echo "$mf_probe" | grep -q "Video: h264" || fail "h264_mf wrote something that is not H.264"
     ok "h264_mf encodes 1080p H.264 on this runner"
   else
     echo "⚠ h264_mf could not encode on this runner (no Media Foundation here?); compiled in, untested" >&2
